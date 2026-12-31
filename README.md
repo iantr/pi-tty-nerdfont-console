@@ -88,6 +88,7 @@ scripts/assistant-tui.sh         the launcher the console actually runs
 scripts/preflight.sh             13-point verification checklist
 scripts/test-on-spare-vt.sh      exercise the real unit on tty4, never on tty1
 scripts/preview-console.sh      try the font with a normal login on tty4
+scripts/install-pi5-console.sh  back end for the Pi 5 boot-console option
 scripts/grab-console.py          screenshot the live console via DRM + /dev/mem
 assets/banner.png                the README banner, rendered on the console itself
 assets/console-pi4.png           the pi-4 console at font-size 11
@@ -266,13 +267,13 @@ systemctl is-active kmsconvt@tty1 getty@tty1     # active / inactive
 
 A new pid is the proof — `rc=0` from `systemctl restart` would tell you nothing.
 
-## Raspberry Pi 5: try the console on tty4
+## Raspberry Pi 5: preview or install the console
 
 The spare-console preview was tested on a **Pi 5 Model B Rev 1.1**, running
 Debian 13 (trixie) arm64 with a Raspberry Pi 6.18 kernel and kmscon 10.0.4.
-It uses the same CaskaydiaCove Nerd Font Mono as the Pi 4, with a normal login
-on `tty4`. The one-shot `install.sh` boot-console and autologin path still
-treats the Pi 5 as untested.
+It uses the same CaskaydiaCove Nerd Font Mono as the Pi 4. Use the spare `tty4`
+for a preview, or select `install.sh --pi5` to use the font on `tty1` at boot.
+Both use a normal login prompt.
 
 On Debian 13, enable [trixie-backports](https://backports.debian.org/Instructions/)
 if it isn't already configured, then run:
@@ -302,9 +303,29 @@ On the tested Pi 5, kmscon set the connected VC4 HDMI output to its native
 for the separate render-only V3D node. That error alone doesn't mean HDMI
 failed. The Pi 4's udev seat rule was unnecessary for this preview.
 
+### Make it the boot console
+
+After installing the packages and font above, run:
+
+```bash
+sudo bash install.sh --pi5 --dry-run
+sudo bash install.sh --pi5                 # optional: --font-size 16
+```
+
+The Pi 5 option is for the **Pi 5 Model B with trixie arm64**. It sets up a
+normal `tty1` login and leaves the current session open. The change takes
+effect on your next reboot. It preserves the packaged getty fallback and the
+other virtual consoles; **Ctrl+Alt+F2** opens a stock console if needed.
+To restore the stock `tty1` login for the next boot, run this from a spare
+console or over SSH:
+
+```bash
+sudo bash install.sh --pi5 --rollback
+```
+
 ## Other Raspberry Pi boards
 
-The full installer was tested on the Pi Zero 2 W and Pi 4 Model B. On other
+The autologin and TUI installer was tested on the Pi Zero 2 W and Pi 4 Model B. On other
 boards, use the spare-console preview first. Look for `cardN-HDMI-A-*` under
 `/sys/class/drm/` to identify the display card, and use the foreground status
 check to confirm kmscon opened it. See `ARTICLE.md` for the Pi 4 diagnosis.
