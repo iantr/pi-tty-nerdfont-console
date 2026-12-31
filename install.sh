@@ -19,9 +19,14 @@
 #   sudo bash install.sh --font-size 14
 #   sudo bash install.sh --force         # proceed on an untested board
 #   sudo bash install.sh --dry-run       # print the plan, change nothing
+#   sudo bash install.sh --pi5 --dry-run # Pi 5 normal-login boot console
 set -euo pipefail
 
 REPO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+if [[ ${1:-} == --pi5 ]]; then
+    shift
+    exec bash "$REPO_DIR/scripts/install-pi5-console.sh" "$@"
+fi
 CONSOLE_USER=""
 FONT_SIZE=""
 FORCE=0
@@ -78,12 +83,14 @@ check_board() {
         *"Raspberry Pi 4 Model B"*)
             BOARD=pi-4;    DEFAULT_FONT_SIZE=14
             info "Board is TESTED with this project." ;;
+        *"Raspberry Pi 5 Model B"*)
+            die "Use 'sudo bash install.sh --pi5' for the Pi 5 normal-login console. See the README for prerequisites." ;;
         *"Raspberry Pi"*)
             BOARD=untested; DEFAULT_FONT_SIZE=14
             warn "This project has only been built and tested on the Raspberry Pi"
             warn "Zero 2 W and the Raspberry Pi 4. Yours is:"
             warn "    $MODEL"
-            warn "Newer boards (the Pi 5 in particular) restructure the display"
+            warn "Newer boards may restructure the display"
             warn "path, so the DRM device layout this installer probes for may"
             warn "not match. Nothing here is destructive, and preflight.sh will"
             warn "tell you what actually happened - but you are past the tested"

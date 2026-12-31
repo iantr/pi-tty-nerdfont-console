@@ -87,6 +87,8 @@ scripts/install-nerd-font.sh     system-wide Nerd Font install + verification
 scripts/assistant-tui.sh         the launcher the console actually runs
 scripts/preflight.sh             13-point verification checklist
 scripts/test-on-spare-vt.sh      exercise the real unit on tty4, never on tty1
+scripts/preview-console.sh      try the font with a normal login on tty4
+scripts/install-pi5-console.sh  back end for the Pi 5 boot-console option
 scripts/grab-console.py          screenshot the live console via DRM + /dev/mem
 assets/banner.png                the README banner, rendered on the console itself
 assets/console-pi4.png           the pi-4 console at font-size 11
@@ -265,45 +267,68 @@ systemctl is-active kmsconvt@tty1 getty@tty1     # active / inactive
 
 A new pid is the proof — `rc=0` from `systemctl restart` would tell you nothing.
 
-## Other Raspberry Pi boards
+## Raspberry Pi 5: preview or install the console
 
-**This has been built and tested on exactly two boards: the Pi Zero 2 W and the
-Pi 4.** Everything else is untried, and `install.sh` will say so and ask before
-continuing.
+The spare-console preview was tested on a **Pi 5 Model B Rev 1.1**, running
+Debian 13 (trixie) arm64 with a Raspberry Pi 6.18 kernel and kmscon 10.0.4.
+It uses the same CaskaydiaCove Nerd Font Mono as the Pi 4. Use the spare `tty4`
+for a preview, or select `install.sh --pi5` to use the font on `tty1` at boot.
+Both use a normal login prompt.
 
-The reason isn't caution for its own sake. As the table near the top shows,
-those two boards diverged almost immediately — different packaging, different
-DRM layout, a different login hook. The board-specific parts of this repo are
-workarounds for the specific ways *those two* misbehave.
-
-The **Pi 5** in particular is likely to differ again. It moved much of its I/O
-onto the RP1 southbridge and reworked the display pipeline, so the DRM device
-enumeration — the thing the Pi 4 fix exists to correct — is not the same shape.
-The `61-kmscon-v3d-offseat.rules` file matches on `platform-fec00000.v3d`
-specifically; there is no reason to expect that path on a Pi 5. **I don't own
-one, so I haven't verified any of this.** The Pi 400 and 500 are equally untested.
-
-None of that means it won't work. kmscon isn't Pi-specific, and the OS-level
-parts of this setup — the font, the autologin drop-in, the bashrc hook, tmux —
-carry over unchanged. What needs checking on a new board is *which DRM card owns
-the display*, and the installer probes for that rather than assuming:
+On Debian 13, enable [trixie-backports](https://backports.debian.org/Instructions/)
+if it isn't already configured, then run:
 
 ```bash
-# which card actually owns the HDMI connectors?
-ls /sys/class/drm/            # look for cardN-HDMI-A-* entries
-udevadm info -q property -n /dev/dri/card0 | grep ID_PATH
-loginctl seat-status seat0 | grep drm
+sudo apt update
+apt-get -s install --no-install-recommends kmscon/trixie-backports libtsm4/trixie-backports fontconfig
+sudo apt-get install --no-install-recommends kmscon/trixie-backports libtsm4/trixie-backports fontconfig
+# Skip the font installer if fc-match already resolves this exact family.
+sudo bash scripts/install-nerd-font.sh
+sudo bash scripts/preview-console.sh start 14
 ```
 
-If kmscon starts, reports `active`, and the screen never changes, that's the
-dual-DRM symptom: it grabbed a render-only node and is drawing to nothing.
-`ARTICLE.md` walks through the whole diagnosis. Adapting the udev rule is
-usually a matter of changing the `ID_PATH` match to whatever your board calls
-its render node.
+Select `libtsm4` from backports along with `kmscon`: trixie's base `libtsm4`
+is too old for the tested package. Leave the packaged `autovt@` alias alone.
 
-**If you get this working on a Pi 5 or any other board, please open an issue or
-a PR.** A confirmed working config for one more board is the single most useful
-thing anyone could add here.
+Press **Ctrl+Alt+F4** at the Pi and log in. To check a few glyphs, run
+`printf '\u256d\u2500\u256e  \u276f  \ue0b0\n'` in Bash. With `tty4`
+on screen, `sudo bash scripts/preview-console.sh status` over SSH checks that
+kmscon holds the DRM device for a connected HDMI output. Log out of the
+preview and return to the usual console (normally **Ctrl+Alt+F1**) before running
+`sudo bash scripts/preview-console.sh stop`. The preview also goes away at
+reboot; the installed packages and font remain.
+
+On the tested Pi 5, kmscon set the connected VC4 HDMI output to its native
+1680×1050 mode and loaded the Pango font. It also logged a dumb-buffer error
+for the separate render-only V3D node. That error alone doesn't mean HDMI
+failed. The Pi 4's udev seat rule was unnecessary for this preview.
+
+### Make it the boot console
+
+After installing the packages and font above, run:
+
+```bash
+sudo bash install.sh --pi5 --dry-run
+sudo bash install.sh --pi5                 # optional: --font-size 16
+```
+
+The Pi 5 option is for the **Pi 5 Model B with trixie arm64**. It sets up a
+normal `tty1` login and leaves the current session open. The change takes
+effect on your next reboot. It preserves the packaged getty fallback and the
+other virtual consoles; **Ctrl+Alt+F2** opens a stock console if needed.
+To restore the stock `tty1` login for the next boot, run this from a spare
+console or over SSH:
+
+```bash
+sudo bash install.sh --pi5 --rollback
+```
+
+## Other Raspberry Pi boards
+
+The autologin and TUI installer was tested on the Pi Zero 2 W and Pi 4 Model B. On other
+boards, use the spare-console preview first. Look for `cardN-HDMI-A-*` under
+`/sys/class/drm/` to identify the display card, and use the foreground status
+check to confirm kmscon opened it. See `ARTICLE.md` for the Pi 4 diagnosis.
 
 ## Licence
 
